@@ -36,7 +36,7 @@ impl Encoder {
     }
 
     pub fn reset(&mut self) {
-        self.context.reset()
+        self.context.reset();
     }
 
     pub fn encode_vec(&mut self, msg: &mut impl MessageVisitor) -> Result<Vec<u8>> {
@@ -115,7 +115,7 @@ impl<'a> EncoderContext<'a> {
         let template_name = self.msg.get_template_name()?;
         let template = self.definitions.templates_by_name
             .get(&template_name)
-            .ok_or_else(|| Error::Dynamic(format!("Unknown template name: {}", template_name)))?
+            .ok_or_else(|| Error::Dynamic(format!("Unknown template name: {template_name}")))?
             .clone();
 
         let mut buf = BytesMut::new();
@@ -264,7 +264,7 @@ impl<'a> EncoderContext<'a> {
             };
             let template = self.definitions.templates_by_name
                 .get(&template_name)
-                .ok_or_else(|| Error::Dynamic(format!("Unknown template name: {}", template_name)))? // [ErrD09]
+                .ok_or_else(|| Error::Dynamic(format!("Unknown template name: {template_name}")))? // [ErrD09]
                 .clone();
 
             let mut buf2 = BytesMut::new();
@@ -303,11 +303,11 @@ impl<'a> EncoderContext<'a> {
 
     #[inline]
     fn switch_dictionary(&mut self, dictionary: &Dictionary) -> bool {
-        if *dictionary != Dictionary::Inherit {
+        if *dictionary == Dictionary::Inherit {
+            false
+        } else {
             self.dictionary.push(dictionary.clone());
             true
-        } else {
-            false
         }
     }
 
@@ -318,11 +318,11 @@ impl<'a> EncoderContext<'a> {
 
     #[inline]
     fn switch_type_ref(&mut self, type_ref: &TypeRef) -> bool {
-        if *type_ref != TypeRef::Any {
+        if *type_ref == TypeRef::Any {
+            false
+        } else {
             self.type_ref.push(type_ref.clone());
             true
-        } else {
-            false
         }
     }
 
@@ -333,7 +333,7 @@ impl<'a> EncoderContext<'a> {
 
     #[inline]
     pub(crate) fn pmap_set_next_bit(&mut self, value: bool) {
-        self.presence_map.must_peek_mut().set_next_bit(value)
+        self.presence_map.must_peek_mut().set_next_bit(value);
     }
 
     #[inline]

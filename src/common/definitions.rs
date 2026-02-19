@@ -132,7 +132,10 @@ impl Definitions {
                 );
             }
             ValueType::TemplateReference => {
-                if !instr.name.is_empty() {
+                if instr.name.is_empty() {
+                    // Dynamic template ref doesn't need a presence map bit.
+                    return Ok(false);
+                } else {
                     // Static template ref checks corresponding template it is needs any presence bit.
                     let template = match self.templates_by_name.get(&instr.name) {
                         None => return Err(Error::Static(format!("template '{}' not found", instr.name))),
@@ -144,9 +147,6 @@ impl Definitions {
                         )),
                         Some(b) => Ok(b),
                     }
-                } else {
-                    // Dynamic template ref doesn't need a presence map bit.
-                    return Ok(false);
                 }
             }
             ValueType::Decimal => {

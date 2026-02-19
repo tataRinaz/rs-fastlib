@@ -48,10 +48,11 @@ impl ValueType {
             "sequence" => Ok(Self::Sequence),
             "group" => Ok(Self::Group),
             "templateRef" => Ok(Self::TemplateReference),
-            _ => Err(Error::Static(format!("Unknown type: {}", tag))),
+            _ => Err(Error::Static(format!("Unknown type: {tag}"))),
         }
     }
 
+    #[must_use] 
     pub fn type_str(&self) -> &'static str {
         match self {
             ValueType::UInt32 => "uInt32",
@@ -108,6 +109,7 @@ impl ValueType {
     }
 
     #[allow(clippy::match_like_matches_macro)]
+    #[must_use] 
     pub fn matches_type(&self, v: &Value) -> bool {
         match (self, v) {
             (ValueType::UInt32, Value::UInt32(_)) => true,
@@ -248,7 +250,7 @@ impl Value {
                 let s = String::from_utf8(b)?; // [ERR R2]
                 Ok(Value::UnicodeString(s))
             }
-            _ => Err(Error::Runtime(format!("Cannot apply delta {:?} to {:?}", delta, self))),
+            _ => Err(Error::Runtime(format!("Cannot apply delta {delta:?} to {self:?}"))),
         }
     }
 
@@ -263,7 +265,7 @@ impl Value {
             (Value::Bytes(v), Value::Bytes(t)) => {
                 min(t.len(), v.len())
             }
-            _ => return Err(Error::Runtime(format!("Cannot apply tail {:?} to {:?}", tail, self))),
+            _ => return Err(Error::Runtime(format!("Cannot apply tail {tail:?} to {self:?}"))),
         };
         self.apply_delta(tail, len as i32)
     }
@@ -282,20 +284,20 @@ impl Value {
             Value::Int64(v) => {
                 Ok(Value::Int64(v + 1))
             }
-            _ => Err(Error::Runtime(format!("Cannot apply increment to {:?}", self)))
+            _ => Err(Error::Runtime(format!("Cannot apply increment to {self:?}")))
         }
     }
 
     pub fn find_delta(&self, prev: &Value) -> Result<(Value, i32)> {
         match (self, prev) {
             (Value::Int32(v), Value::Int32(p)) => {
-                Ok((Value::Int64((v - p) as i64), 0))
+                Ok((Value::Int64(i64::from(v - p)), 0))
             }
             (Value::Int64(v), Value::Int64(p)) => {
                 Ok((Value::Int64(v - p), 0))
             }
             (Value::UInt32(v), Value::UInt32(p)) => {
-                Ok((Value::Int64(*v as i64 - *p as i64), 0))
+                Ok((Value::Int64(i64::from(*v) - i64::from(*p)), 0))
             }
             (Value::UInt64(v), Value::UInt64(p)) => {
                 if *v < *p {
@@ -352,7 +354,7 @@ impl Display for Value {
             Value::Bytes(b) => {
                 let mut s = String::with_capacity(2 * b.len());
                 for v in b {
-                    s += &format!("{:02x}", v);
+                    s += &format!("{v:02x}");
                 }
                 f.write_fmt(format_args!("{s}"))
             }

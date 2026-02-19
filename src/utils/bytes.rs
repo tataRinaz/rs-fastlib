@@ -9,9 +9,9 @@ pub(crate) fn bytes_to_string(bytes: &[u8]) -> String {
 }
 
 pub(crate) fn string_to_bytes(s: &str) -> Result<Vec<u8>> {
-    let s = s.trim().replace(" ", "");
+    let s = s.trim().replace(' ', "");
     if !s.len().is_multiple_of(2) {
-        return Err(Error::Runtime(format!("Invalid hex string (length): '{}'", s)));
+        return Err(Error::Runtime(format!("Invalid hex string (length): '{s}'")));
     }
     let v = s.chars()
         .collect::<Vec<_>>()

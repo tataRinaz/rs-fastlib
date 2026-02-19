@@ -10,6 +10,7 @@ pub struct Decimal {
 }
 
 impl Decimal {
+    #[must_use] 
     pub fn new(exponent: i32, mantissa: i64) -> Decimal {
         Decimal { exponent, mantissa }
     }
@@ -69,6 +70,7 @@ impl Decimal {
     /// If the number is negative it is preceded by a minus sign (‘-’).
     /// The integer part must not have any leading zeroes.
     #[allow(clippy::inherent_to_string_shadow_display)]
+    #[must_use] 
     pub fn to_string(&self) -> String {
         if self.exponent >= 0 {
             (self.mantissa * 10i64.pow(self.exponent as u32)).to_string()
@@ -82,6 +84,7 @@ impl Decimal {
         }
     }
 
+    #[must_use] 
     pub fn to_float(&self) -> f64 {
         // self.mantissa as f64 * 10_f64.powf(self.exponent as f64)
 

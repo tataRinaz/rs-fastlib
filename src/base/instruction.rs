@@ -68,8 +68,8 @@ impl Instruction {
         let ky: String;
         match type_ {
             ValueType::Mantissa | ValueType::Exponent => {
-                nm = "".to_string();
-                ky = "".to_string();
+                nm = String::new();
+                ky = String::new();
             }
             _ => {
                 nm = name.to_string();
@@ -127,7 +127,7 @@ impl Instruction {
         let mut instruction = Instruction::new(id, name, type_);
         if let Some(p) = node.attribute("presence") {
             instruction.presence = Presence::from_str(p)?;
-        };
+        }
         if let Some(d) = node.attribute("dictionary") {
             instruction.dictionary = Dictionary::from_str(d);
         }
@@ -705,7 +705,7 @@ impl Instruction {
                 None => Ok(None),
                 Some(v) => {
                     if v > MAX_UINT32 {
-                        return Err(Error::Runtime(format!("uInt32 value is out of range: {}", v)));
+                        return Err(Error::Runtime(format!("uInt32 value is out of range: {v}")));
                     }
                     Ok(Some(v as u32))
                 }
@@ -713,7 +713,7 @@ impl Instruction {
         } else {
             let v = s.rdr.read_uint()?;
             if v > MAX_UINT32 {
-                return Err(Error::Runtime(format!("uInt32 value is out of range: {}", v)));
+                return Err(Error::Runtime(format!("uInt32 value is out of range: {v}")));
             }
             Ok(Some(v as u32))
         }
@@ -733,7 +733,7 @@ impl Instruction {
                 None => Ok(None),
                 Some(v) => {
                     if !(MIN_INT32..=MAX_INT32).contains(&v) {
-                        return Err(Error::Runtime(format!("uInt32 value is out of range: {}", v))); // [ERR D2]
+                        return Err(Error::Runtime(format!("uInt32 value is out of range: {v}"))); // [ERR D2]
                     }
                     Ok(Some(v as i32))
                 }
@@ -741,7 +741,7 @@ impl Instruction {
         } else {
             let v = s.rdr.read_int()?;
             if !(MIN_INT32..=MAX_INT32).contains(&v) {
-                return Err(Error::Runtime(format!("uInt32 value is out of range: {}", v))); // [ERR D2]
+                return Err(Error::Runtime(format!("uInt32 value is out of range: {v}"))); // [ERR D2]
             }
             Ok(Some(v as i32))
         }
@@ -851,7 +851,7 @@ impl Instruction {
             Some(e) => e,
         };
         if !(MIN_EXPONENT..=MAX_EXPONENT).contains(&e) {
-            return Err(Error::Dynamic(format!("exponent value is out of range: {}", e))); // [ERR R1]
+            return Err(Error::Dynamic(format!("exponent value is out of range: {e}"))); // [ERR R1]
         }
         Ok(Some(e))
     }
@@ -876,22 +876,19 @@ impl Instruction {
             }
 
             Operator::Default => {
-                if self.initial_value != *value {
-                    s.pmap_set_next_bit(true);
-                    self.write(buf, s, value)
-                } else {
+                if self.initial_value == *value {
                     s.pmap_set_next_bit(false);
                     Ok(())
+                } else {
+                    s.pmap_set_next_bit(true);
+                    self.write(buf, s, value)
                 }
             }
 
             Operator::Copy => {
-                let prev_value = match s.ctx_get(self)? {
-                    Some(v) => v,
-                    None => {
-                        s.ctx_set(self, &self.initial_value);
-                        self.initial_value.clone()
-                    }
+                let prev_value = if let Some(v) = s.ctx_get(self)? { v } else {
+                    s.ctx_set(self, &self.initial_value);
+                    self.initial_value.clone()
                 };
                 if prev_value == *value {
                     s.pmap_set_next_bit(false);
@@ -1069,7 +1066,7 @@ impl Instruction {
     where
         T: Into<u64>,
     {
-        let value = value.map(|v| v.into());
+        let value = value.map(std::convert::Into::into);
         if self.is_nullable() {
             buf.write_uint_nullable(value)
         } else {
@@ -1083,7 +1080,7 @@ impl Instruction {
     where
         T: Into<i64>,
     {
-        let value = value.map(|v| v.into());
+        let value = value.map(std::convert::Into::into);
         if self.is_nullable() {
             buf.write_int_nullable(value)
         } else {
@@ -1197,7 +1194,7 @@ impl Instruction {
 
     fn write_exponent(&self, buf: &mut dyn Writer, value: Option<i32>) -> Result<()> {
         if let Some(e) = value && !(MIN_EXPONENT..=MAX_EXPONENT).contains(&e) {
-            return Err(Error::Dynamic(format!("exponent value is out of range: {}", e))); // [ERR R1]
+            return Err(Error::Dynamic(format!("exponent value is out of range: {e}"))); // [ERR R1]
         }
         self.write_int(buf, value)
     }

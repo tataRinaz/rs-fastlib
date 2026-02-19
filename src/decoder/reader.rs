@@ -31,13 +31,13 @@ pub trait Reader {
         };
         loop {
             bitmap <<= 7;
-            bitmap |= (byte & 0x7f) as u64;
+            bitmap |= u64::from(byte & 0x7f);
             size += 7;
 
             if byte & 0x80 == 0x80 {
                 return Ok((bitmap, size))
             }
-            byte = self.read_u8()?
+            byte = self.read_u8()?;
         }
     }
 
@@ -46,7 +46,7 @@ pub trait Reader {
         loop {
             let byte = self.read_u8()?;
             value <<= 7;
-            value |= (byte & 0x7f) as u64;
+            value |= u64::from(byte & 0x7f);
             if byte & 0x80 == 0x80 {
                 return Ok(value)
             }
@@ -71,7 +71,7 @@ pub trait Reader {
         }
         loop {
             value <<= 7;
-            value |= (byte & 0x7f) as i64;
+            value |= i64::from(byte & 0x7f);
 
             if byte & 0x80 == 0x80 {
                 return Ok(value)
@@ -196,15 +196,14 @@ impl Reader for StreamReader<'_> {
     fn read_u8(&mut self) -> Result<u8> {
         let mut buf = [0; 1];
         match self.stream.read_exact(&mut buf) {
-            Ok(_) => {}
+            Ok(()) => {}
             Err(err) => {
                 if err.kind() == ErrorKind::UnexpectedEof {
                     return Err(Error::UnexpectedEof);
-                } else {
-                    return Err(Error::Dynamic(format!("Stream read error: {}", err)));
                 }
+                return Err(Error::Dynamic(format!("Stream read error: {err}")));
             }
-        };
+        }
         Ok(buf[0])
     }
 }

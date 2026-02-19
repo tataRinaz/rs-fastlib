@@ -36,7 +36,7 @@ impl Decoder {
     }
 
     pub fn reset(&mut self) {
-        self.context.reset()
+        self.context.reset();
     }
 
     /// Decode single message from buffer.
@@ -331,11 +331,11 @@ impl<'a> DecoderContext<'a> {
 
     #[inline]
     fn switch_dictionary(&mut self, dictionary: &Dictionary) -> bool {
-        if *dictionary != Dictionary::Inherit {
+        if *dictionary == Dictionary::Inherit {
+            false
+        } else {
             self.dictionary.push(dictionary.clone());
             true
-        } else {
-            false
         }
     }
 
@@ -346,11 +346,11 @@ impl<'a> DecoderContext<'a> {
 
     #[inline]
     fn switch_type_ref(&mut self, type_ref: &TypeRef) -> bool {
-        if *type_ref != TypeRef::Any {
+        if *type_ref == TypeRef::Any {
+            false
+        } else {
             self.type_ref.push(type_ref.clone());
             true
-        } else {
-            false
         }
     }
 

@@ -14,6 +14,7 @@ pub struct TextMessageFactory {
 
 impl TextMessageFactory {
     /// Creates a new message factory.
+    #[must_use] 
     pub fn new() -> Self {
         Self {
             text: String::with_capacity(4096),
@@ -31,10 +32,10 @@ impl TextMessageFactory {
     }
 
     fn delimiter(&mut self) {
-        if !self.block_start {
-            self.text += "|";
-        } else {
+        if self.block_start {
             self.block_start = false;
+        } else {
+            self.text += "|";
         }
     }
 }
@@ -99,7 +100,7 @@ impl MessageFactory for TextMessageFactory {
 
     fn stop_group(&mut self) {
         self.text += ">";
-        self.block_start = false
+        self.block_start = false;
     }
 
     fn start_template_ref(&mut self, name: &str, dynamic: bool) {
@@ -129,6 +130,7 @@ pub struct JsonMessageFactory {
 
 impl JsonMessageFactory {
     /// Creates a new message factory.
+    #[must_use] 
     pub fn new() -> Self {
         Self {
             json: String::with_capacity(4096),
@@ -146,10 +148,10 @@ impl JsonMessageFactory {
     }
 
     fn delimiter(&mut self) {
-        if !self.block_start {
-            self.json += ",";
-        } else {
+        if self.block_start {
             self.block_start = false;
+        } else {
+            self.json += ",";
         }
     }
 }
@@ -217,7 +219,7 @@ impl MessageFactory for JsonMessageFactory {
 
     fn stop_group(&mut self) {
         self.json += "}";
-        self.block_start = false
+        self.block_start = false;
     }
 
     fn start_template_ref(&mut self, name: &str, dynamic: bool) {
@@ -245,6 +247,9 @@ pub struct TextMessageVisitor {
 }
 
 impl TextMessageVisitor {
+    // Creates `TextMessageVisitor` from text
+    // # Errors
+    // Returns error if text can't be parsed.
     pub fn from_text(text: &str) -> Result<Self> {
         Ok(Self {
             data: TextMessageValue::from_text(text)?,
@@ -285,7 +290,7 @@ impl MessageVisitor for TextMessageVisitor {
                             Ok(Some(value))
                         }
                         _ => {
-                            Err(Error::Runtime(format!("Field {name} expected to be TextMessageValue::Value, got {:?}", v)))
+                            Err(Error::Runtime(format!("Field {name} expected to be TextMessageValue::Value, got {v:?}")))
                         }
                     }
                 } else {
@@ -308,7 +313,7 @@ impl MessageVisitor for TextMessageVisitor {
                             Ok(true)
                         }
                         _ => {
-                            Err(Error::Runtime(format!("Field {name} expected to be TextMessageValue::Group, got {:?}", v)))
+                            Err(Error::Runtime(format!("Field {name} expected to be TextMessageValue::Group, got {v:?}")))
                         }
                     }
                 } else {
@@ -342,8 +347,8 @@ impl MessageVisitor for TextMessageVisitor {
                             self.context.push(v);
                             Ok(Some(len))
                         }
-                        _ => {
-                            Err(Error::Runtime(format!("Field {name} expected to be TextMessageValue::Sequence, got {:?}", v)))
+                        TextMessageValue::Value(_) => {
+                            Err(Error::Runtime(format!("Field {name} expected to be TextMessageValue::Sequence, got {v:?}")))
                         }
                     }
                 } else {
@@ -374,12 +379,12 @@ impl MessageVisitor for TextMessageVisitor {
                             Ok(())
                         }
                         _ => {
-                            Err(Error::Runtime(format!("Sequence item #{index} expected to be TextMessageValue::Group, got {:?}", v)))
+                            Err(Error::Runtime(format!("Sequence item #{index} expected to be TextMessageValue::Group, got {v:?}")))
                         }
                     }
 
                 } else {
-                    Err(Error::Runtime(format!("Index {} is out of range", index)))
+                    Err(Error::Runtime(format!("Index {index} is out of range")))
                 }
             }
             _ => unreachable!()
@@ -423,14 +428,14 @@ impl TextMessageValue {
     fn from_text(text: &str) -> Result<Self> {
         match TextMessageValue::parse_next(text)? {
             (name, TextMessageValue::Group(value), size) => {
-                if size != text.len() {
-                    Err(Error::Dynamic("Symbols left in buffer after parsing text message".to_string()))
-                } else {
+                if size == text.len() {
                     Ok(TextMessageValue::Group(
                         HashMap::from([
                             (name, TextMessageValue::Group(value))
                         ])
                     ))
+                } else {
+                    Err(Error::Dynamic("Symbols left in buffer after parsing text message".to_string()))
                 }
             }
             _ => Err(Error::Dynamic("Failed to parse message body".to_string())),
