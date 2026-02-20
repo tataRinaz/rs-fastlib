@@ -1076,7 +1076,7 @@ impl Instruction {
             },
             ValueType::UnicodeString => match value {
                 None => self.write_unicode_string(buf, None),
-                Some(Value::UnicodeString(v)) | Some(Value::ASCIIString(v)) => {
+                Some(Value::UnicodeString(v) | Value::ASCIIString(v)) => {
                     self.write_unicode_string(buf, Some(&v))
                 }
                 _ => Err(Error::Runtime(format!(

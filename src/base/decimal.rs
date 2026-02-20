@@ -38,12 +38,12 @@ impl Decimal {
         let part3 = parts.next();
 
         if part1.is_none() || part3.is_some() {
-            return Err(Error::Static(format!("Not a decimal '{}'", value)));
+            return Err(Error::Static(format!("Not a decimal '{value}'")));
         }
         let integer = part1.unwrap();
 
         let (exponent, mantissa) = if let Some(fractional) = part2 {
-            let mantissa = format!("{}{}", integer, fractional).parse::<i64>()?;
+            let mantissa = format!("{integer}{fractional}").parse::<i64>()?;
             if mantissa == 0 {
                 return Ok(Decimal::new(0, 0));
             }
@@ -58,7 +58,7 @@ impl Decimal {
 
     pub fn from_float(value: f64) -> Result<Decimal> {
         if !value.is_finite() {
-            return Err(Error::Static(format!("Not a finite decimal '{}'", value)));
+            return Err(Error::Static(format!("Not a finite decimal '{value}'")));
         }
         Decimal::from_string(&format!("{value}"))
     }
