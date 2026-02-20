@@ -1,9 +1,11 @@
+use std::fmt::Write;
+
 use hashbrown::HashMap;
 
-use crate::{Error, MessageFactory, MessageVisitor, Value, ValueType};
 use crate::Result;
 use crate::utils::bytes::bytes_to_string;
 use crate::utils::stacked::Stacked;
+use crate::{Error, MessageFactory, MessageVisitor, Value, ValueType};
 
 /// Message factory implementation that formats decoded messages as a human-readable text.
 pub struct TextMessageFactory {
@@ -14,7 +16,7 @@ pub struct TextMessageFactory {
 
 impl TextMessageFactory {
     /// Creates a new message factory.
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             text: String::with_capacity(4096),
@@ -66,17 +68,16 @@ impl MessageFactory for TextMessageFactory {
                 Value::UInt64(v) => format!("{v}"),
                 Value::Int64(v) => format!("{v}"),
                 Value::Decimal(v) => v.to_string(),
-                Value::ASCIIString(v) => v.clone(),
-                Value::UnicodeString(v) => v.clone(),
+                Value::ASCIIString(v) | Value::UnicodeString(v) => v.clone(),
                 Value::Bytes(b) => bytes_to_string(&b),
             };
-            self.text += &format!("{name}={value}");
+            let _ = write!(&mut self.text, "{name}={value}");
         }
     }
 
     fn start_sequence(&mut self, _id: u32, name: &str, _length: u32) {
         self.delimiter();
-        self.text += &format!("{name}=");
+        let _ = write!(&mut self.text, "{name}=");
     }
 
     fn start_sequence_item(&mut self, _index: u32) {
@@ -94,7 +95,7 @@ impl MessageFactory for TextMessageFactory {
 
     fn start_group(&mut self, name: &str) {
         self.delimiter();
-        self.text += &format!("{name}=<");
+        let _ = write!(&mut self.text, "{name}=<");
         self.block_start = true;
     }
 
@@ -107,7 +108,8 @@ impl MessageFactory for TextMessageFactory {
         self.dynamic.push(dynamic);
         if dynamic {
             self.delimiter();
-            self.text += &format!("TemplateReference=<{name}=<");
+
+            let _ = write!(&mut self.text, "TemplateReference=<{name}=<");
             self.block_start = true;
         }
     }
@@ -120,7 +122,6 @@ impl MessageFactory for TextMessageFactory {
     }
 }
 
-
 /// Message factory implementation that formats decoded messages as JSON encoded `String`.
 pub struct JsonMessageFactory {
     pub json: String,
@@ -130,7 +131,7 @@ pub struct JsonMessageFactory {
 
 impl JsonMessageFactory {
     /// Creates a new message factory.
-    #[must_use] 
+    #[must_use]
     pub fn new() -> Self {
         Self {
             json: String::with_capacity(4096),
@@ -182,17 +183,16 @@ impl MessageFactory for JsonMessageFactory {
                 Value::UInt64(v) => format!("{v}"),
                 Value::Int64(v) => format!("{v}"),
                 Value::Decimal(v) => format!("{v}"),
-                Value::ASCIIString(v) => format!("\"{v}\""),
-                Value::UnicodeString(v) => format!("\"{v}\""),
+                Value::ASCIIString(v) | Value::UnicodeString(v) => format!("\"{v}\""),
                 Value::Bytes(b) => bytes_to_string(&b),
             };
-            self.json += &format!("\"{name}\":{value}");
+            let _ = write!(&mut self.json, "\"{name}\":{value}");
         }
     }
 
     fn start_sequence(&mut self, _id: u32, name: &str, _length: u32) {
         self.delimiter();
-        self.json += &format!("\"{name}\":[");
+        let _ = write!(&mut self.json, "\"{name}\":[");
         self.block_start = true;
     }
 
@@ -213,7 +213,8 @@ impl MessageFactory for JsonMessageFactory {
 
     fn start_group(&mut self, name: &str) {
         self.delimiter();
-        self.json += &format!("\"{name}\":{{");
+
+        let _ = write!(&mut self.json, "\"{name}\":{{");
         self.block_start = true;
     }
 
@@ -226,7 +227,8 @@ impl MessageFactory for JsonMessageFactory {
         self.dynamic.push(dynamic);
         if dynamic {
             self.delimiter();
-            self.json += &format!("\"TemplateReference\":{{\"{name}\":{{");
+
+            let _ = write!(&mut self.json, "\"TemplateReference\":{{\"{name}\":{{");
             self.block_start = true;
         }
     }
@@ -239,7 +241,6 @@ impl MessageFactory for JsonMessageFactory {
     }
 }
 
-
 pub struct TextMessageVisitor {
     pub data: TextMessageValue,
     context: Stacked<*const TextMessageValue>,
@@ -247,9 +248,10 @@ pub struct TextMessageVisitor {
 }
 
 impl TextMessageVisitor {
-    // Creates `TextMessageVisitor` from text
-    // # Errors
-    // Returns error if text can't be parsed.
+    /// Creates `TextMessageVisitor` from text
+    ///
+    /// # Errors
+    /// Returns error if text can't be parsed.
     pub fn from_text(text: &str) -> Result<Self> {
         Ok(Self {
             data: TextMessageValue::from_text(text)?,
@@ -262,18 +264,17 @@ impl TextMessageVisitor {
 impl MessageVisitor for TextMessageVisitor {
     fn get_template_name(&mut self) -> Result<String> {
         match &self.data {
-            TextMessageValue::Group(h) => {
-                match h.iter().next() {
-                    None => Err(Error::Runtime("Template name not fount".to_string())),
-                    Some((name, value)) => {
-                        self.context.push(value);
-                        Ok(name.clone())
-                    }
+            TextMessageValue::Group(h) => match h.iter().next() {
+                None => Err(Error::Runtime("Template name not fount".to_string())),
+                Some((name, value)) => {
+                    self.context.push(value);
+                    Ok(name.clone())
                 }
-            }
-            _ => {
-                Err(Error::Runtime(format!("Template value expected to be TextMessageValue::Group, got {:?}", self.data)))
-            }
+            },
+            _ => Err(Error::Runtime(format!(
+                "Template value expected to be TextMessageValue::Group, got {:?}",
+                self.data
+            ))),
         }
     }
 
@@ -289,15 +290,15 @@ impl MessageVisitor for TextMessageVisitor {
                             value.set_from_string(s)?;
                             Ok(Some(value))
                         }
-                        _ => {
-                            Err(Error::Runtime(format!("Field {name} expected to be TextMessageValue::Value, got {v:?}")))
-                        }
+                        _ => Err(Error::Runtime(format!(
+                            "Field {name} expected to be TextMessageValue::Value, got {v:?}"
+                        ))),
                     }
                 } else {
                     Ok(None)
                 }
             }
-            _ => unreachable!()
+            _ => unreachable!(),
         }
     }
 
@@ -312,15 +313,15 @@ impl MessageVisitor for TextMessageVisitor {
                             self.context.push(v);
                             Ok(true)
                         }
-                        _ => {
-                            Err(Error::Runtime(format!("Field {name} expected to be TextMessageValue::Group, got {v:?}")))
-                        }
+                        _ => Err(Error::Runtime(format!(
+                            "Field {name} expected to be TextMessageValue::Group, got {v:?}"
+                        ))),
                     }
                 } else {
                     Ok(false)
                 }
             }
-            _ => unreachable!()
+            _ => unreachable!(),
         }
     }
 
@@ -347,15 +348,15 @@ impl MessageVisitor for TextMessageVisitor {
                             self.context.push(v);
                             Ok(Some(len))
                         }
-                        TextMessageValue::Value(_) => {
-                            Err(Error::Runtime(format!("Field {name} expected to be TextMessageValue::Sequence, got {v:?}")))
-                        }
+                        TextMessageValue::Value(_) => Err(Error::Runtime(format!(
+                            "Field {name} expected to be TextMessageValue::Sequence, got {v:?}"
+                        ))),
                     }
                 } else {
                     Ok(None)
                 }
             }
-            _ => unreachable!()
+            _ => unreachable!(),
         }
     }
 
@@ -366,7 +367,7 @@ impl MessageVisitor for TextMessageVisitor {
                 Ok(())
             } else {
                 Err(Error::Runtime("Index is out of range".to_string()))
-            }
+            };
         }
         // SAFETY: the reference to context is always valid because we never modify `self.data`
         let ctx = unsafe { self.context.must_peek().as_ref().unwrap() };
@@ -378,16 +379,15 @@ impl MessageVisitor for TextMessageVisitor {
                             self.context.push(v);
                             Ok(())
                         }
-                        _ => {
-                            Err(Error::Runtime(format!("Sequence item #{index} expected to be TextMessageValue::Group, got {v:?}")))
-                        }
+                        _ => Err(Error::Runtime(format!(
+                            "Sequence item #{index} expected to be TextMessageValue::Group, got {v:?}"
+                        ))),
                     }
-
                 } else {
                     Err(Error::Runtime(format!("Index {index} is out of range")))
                 }
             }
-            _ => unreachable!()
+            _ => unreachable!(),
         }
     }
 
@@ -429,13 +429,14 @@ impl TextMessageValue {
         match TextMessageValue::parse_next(text)? {
             (name, TextMessageValue::Group(value), size) => {
                 if size == text.len() {
-                    Ok(TextMessageValue::Group(
-                        HashMap::from([
-                            (name, TextMessageValue::Group(value))
-                        ])
-                    ))
+                    Ok(TextMessageValue::Group(HashMap::from([(
+                        name,
+                        TextMessageValue::Group(value),
+                    )])))
                 } else {
-                    Err(Error::Dynamic("Symbols left in buffer after parsing text message".to_string()))
+                    Err(Error::Dynamic(
+                        "Symbols left in buffer after parsing text message".to_string(),
+                    ))
                 }
             }
             _ => Err(Error::Dynamic("Failed to parse message body".to_string())),
@@ -443,7 +444,8 @@ impl TextMessageValue {
     }
 
     fn parse_next(text: &str) -> Result<(String, Self, usize)> {
-        let (name, rest) = text.split_once('=')
+        let (name, rest) = text
+            .split_once('=')
             .ok_or_else(|| Error::Dynamic("Failed to parse next field".to_string()))?;
         let (value, sz) = TextMessageValue::parse_value(rest)?;
         let size = name.len() + sz + 1;
@@ -473,14 +475,15 @@ impl TextMessageValue {
                     _ => unreachable!(),
                 }
                 if text.starts_with('<') {
-                    continue
+                    continue;
                 }
-                break
+                break;
             }
             Ok((value.unwrap(), size))
         } else {
-            let i = text.find(['|', '>'])
-                .ok_or_else(|| Error::Dynamic("Failed to parse next value (no delimiter)".to_string()))?;
+            let i = text.find(['|', '>']).ok_or_else(|| {
+                Error::Dynamic("Failed to parse next value (no delimiter)".to_string())
+            })?;
             Ok((TextMessageValue::Value(text[..i].to_string()), i))
         }
     }
@@ -497,11 +500,11 @@ impl TextMessageValue {
             if text.starts_with('|') {
                 size += 1;
                 text = &text[1..];
-                continue
+                continue;
             }
             if text.starts_with('>') {
                 size += 1;
-                break
+                break;
             }
             return Err(Error::Dynamic("Failed to parse group".to_string()));
         }
@@ -516,10 +519,19 @@ mod tests {
     #[test]
     fn test_parse_text_group() {
         let (value, size) = TextMessageValue::parse_group("MessageType=0|ApplVerID=8>|").unwrap();
-        assert_eq!(value, TextMessageValue::Group(HashMap::from([
-            ("MessageType".to_string(), TextMessageValue::Value("0".to_string())),
-            ("ApplVerID".to_string(), TextMessageValue::Value("8".to_string())),
-        ])));
+        assert_eq!(
+            value,
+            TextMessageValue::Group(HashMap::from([
+                (
+                    "MessageType".to_string(),
+                    TextMessageValue::Value("0".to_string())
+                ),
+                (
+                    "ApplVerID".to_string(),
+                    TextMessageValue::Value("8".to_string())
+                ),
+            ]))
+        );
         assert_eq!(size, 26);
     }
 
@@ -530,20 +542,30 @@ mod tests {
         assert_eq!(size, 3);
 
         let (value, size) = TextMessageValue::parse_value("<MessageType=0>|").unwrap();
-        assert_eq!(value, TextMessageValue::Group(HashMap::from([
-            ("MessageType".to_string(), TextMessageValue::Value("0".to_string()))
-        ])));
+        assert_eq!(
+            value,
+            TextMessageValue::Group(HashMap::from([(
+                "MessageType".to_string(),
+                TextMessageValue::Value("0".to_string())
+            )]))
+        );
         assert_eq!(size, 15);
 
-        let (value, size) = TextMessageValue::parse_value("<MessageType=0><MessageType=1>|").unwrap();
-        assert_eq!(value, TextMessageValue::Sequence(vec![
-            TextMessageValue::Group(HashMap::from([
-                ("MessageType".to_string(), TextMessageValue::Value("0".to_string()))
-            ])),
-            TextMessageValue::Group(HashMap::from([
-                ("MessageType".to_string(), TextMessageValue::Value("1".to_string()))
-            ])),
-        ]));
+        let (value, size) =
+            TextMessageValue::parse_value("<MessageType=0><MessageType=1>|").unwrap();
+        assert_eq!(
+            value,
+            TextMessageValue::Sequence(vec![
+                TextMessageValue::Group(HashMap::from([(
+                    "MessageType".to_string(),
+                    TextMessageValue::Value("0".to_string())
+                )])),
+                TextMessageValue::Group(HashMap::from([(
+                    "MessageType".to_string(),
+                    TextMessageValue::Value("1".to_string())
+                )])),
+            ])
+        );
         assert_eq!(size, 30);
     }
 
@@ -552,29 +574,31 @@ mod tests {
         let m = TextMessageValue::from_text(
             "MDHeartbeat=<MessageType=0|ApplVerID=8|SenderCompID=CQG|MsgSeqNum=2286|SendingTime=20240712171046052>"
         ).unwrap();
-        let r = TextMessageValue::Group(HashMap::from([
-            (
-                "MDHeartbeat".to_string(),
-                TextMessageValue::Group(HashMap::from([
-                    (
-                        "MessageType".to_string(),
-                        TextMessageValue::Value("0".to_string())
-                    ), (
-                        "ApplVerID".to_string(),
-                        TextMessageValue::Value("8".to_string())
-                    ), (
-                        "SenderCompID".to_string(),
-                        TextMessageValue::Value("CQG".to_string())
-                    ), (
-                        "MsgSeqNum".to_string(),
-                        TextMessageValue::Value("2286".to_string())
-                    ), (
-                        "SendingTime".to_string(),
-                        TextMessageValue::Value("20240712171046052".to_string())
-                    ),
-                ]))
-            )
-        ]));
+        let r = TextMessageValue::Group(HashMap::from([(
+            "MDHeartbeat".to_string(),
+            TextMessageValue::Group(HashMap::from([
+                (
+                    "MessageType".to_string(),
+                    TextMessageValue::Value("0".to_string()),
+                ),
+                (
+                    "ApplVerID".to_string(),
+                    TextMessageValue::Value("8".to_string()),
+                ),
+                (
+                    "SenderCompID".to_string(),
+                    TextMessageValue::Value("CQG".to_string()),
+                ),
+                (
+                    "MsgSeqNum".to_string(),
+                    TextMessageValue::Value("2286".to_string()),
+                ),
+                (
+                    "SendingTime".to_string(),
+                    TextMessageValue::Value("20240712171046052".to_string()),
+                ),
+            ])),
+        )]));
         assert_eq!(m, r);
     }
 }

@@ -12,13 +12,14 @@ use crate::{Error, Result};
 
 /// A trait that provides methods for reading basic primitive types.
 pub trait Reader {
-
+    /// Reads a single byte.
+    /// # Errors
     /// Do not return [`Error::Eof`][crate::Error::Eof] from this method.
     /// Return [`Error::UnexpectedEof`][crate::Error::UnexpectedEof] instead.
     fn read_u8(&mut self) -> Result<u8>;
 
     /// Read the presence map. Return the bitmap and the number of bits in the bitmap.
-    ///
+    /// # Errors
     /// In case of error, return [`Error::Eof`][crate::Error::Eof] if the end of the stream is reached at the first byte
     /// of the presence map. Otherwise, return any other error, e.g.: [`Error::UnexpectedEof`][crate::Error::UnexpectedEof].
     fn read_presence_map(&mut self) -> Result<(u64, u8)> {
@@ -35,12 +36,15 @@ pub trait Reader {
             size += 7;
 
             if byte & 0x80 == 0x80 {
-                return Ok((bitmap, size))
+                return Ok((bitmap, size));
             }
             byte = self.read_u8()?;
         }
     }
 
+    /// Returns decoded non-nullable 64 bit unsigned integer.
+    /// # Errors
+    /// Returns error if can not read bytes len or bytes len mismatch.
     fn read_uint(&mut self) -> Result<u64> {
         let mut value: u64 = 0;
         loop {
@@ -48,11 +52,14 @@ pub trait Reader {
             value <<= 7;
             value |= u64::from(byte & 0x7f);
             if byte & 0x80 == 0x80 {
-                return Ok(value)
+                return Ok(value);
             }
         }
     }
 
+    /// Returns decoded nullable 64 bit unsigned integer.
+    /// # Errors
+    /// Returns error if can not read bytes len or bytes len mismatch.
     fn read_uint_nullable(&mut self) -> Result<Option<u64>> {
         let value = self.read_uint()?;
         if value == 0 {
@@ -62,11 +69,15 @@ pub trait Reader {
         }
     }
 
+    /// Returns decoded non-nullable 64 bit signed integer.
+    /// # Errors
+    /// Returns error if can not read bytes len or bytes len mismatch.
     fn read_int(&mut self) -> Result<i64> {
         let mut value: i64 = 0;
 
         let mut byte = self.read_u8()?;
-        if byte & 0x40 != 0 { // Negative Integer
+        if byte & 0x40 != 0 {
+            // Negative Integer
             value = -1;
         }
         loop {
@@ -74,23 +85,27 @@ pub trait Reader {
             value |= i64::from(byte & 0x7f);
 
             if byte & 0x80 == 0x80 {
-                return Ok(value)
+                return Ok(value);
             }
             byte = self.read_u8()?;
         }
     }
 
+    /// Returns decoded nullable 64 bit signed integer.
+    /// # Errors
+    /// Returns error if can not read bytes len or bytes len mismatch.
     fn read_int_nullable(&mut self) -> Result<Option<i64>> {
         let value = self.read_int()?;
-        if value > 0 {
-            Ok(Some(value - 1))
-        } else if value < 0 {
-            Ok(Some(value))
-        } else  {
-            Ok(None)
+        match value {
+            0 => Ok(None),
+            value if value < 0 => Ok(Some(value)),
+            value => Ok(Some(value - 1)),
         }
     }
 
+    /// Returns decoded non-nullable ASCII encoded string.
+    /// # Errors
+    /// Returns error if can not read bytes len or bytes len mismatch.
     fn read_ascii_string(&mut self) -> Result<String> {
         let mut byte = self.read_u8()?;
         if byte == 0x80 {
@@ -101,7 +116,7 @@ pub trait Reader {
         loop {
             buf.push(byte & 0x7f);
             if byte & 0x80 == 0x80 {
-                break
+                break;
             }
             byte = self.read_u8()?;
         }
@@ -109,6 +124,9 @@ pub trait Reader {
         unsafe { Ok(String::from_utf8_unchecked(buf)) }
     }
 
+    /// Returns decoded nullable ASCII encoded string.
+    /// # Errors
+    /// Returns error if can not read bytes len or bytes len mismatch.
     fn read_ascii_string_nullable(&mut self) -> Result<Option<String>> {
         let mut byte = self.read_u8()?;
 
@@ -125,7 +143,7 @@ pub trait Reader {
         loop {
             buf.push(byte & 0x7f);
             if byte & 0x80 == 0x80 {
-                break
+                break;
             }
             byte = self.read_u8()?;
         }
@@ -133,19 +151,26 @@ pub trait Reader {
         unsafe { Ok(Some(String::from_utf8_unchecked(buf))) }
     }
 
+    /// Returns decoded non-nullable unicode encoded string.
+    /// # Errors
+    /// Returns error if can not read bytes len or bytes len mismatch.
     fn read_unicode_string(&mut self) -> Result<String> {
         Ok(String::from_utf8(self.read_bytes()?)?)
     }
 
+    /// Returns decoded nullable unicode encoded string.
+    /// # Errors
+    /// Returns error if can not read bytes len or bytes len mismatch.
     fn read_unicode_string_nullable(&mut self) -> Result<Option<String>> {
         match self.read_bytes_nullable()? {
             None => Ok(None),
-            Some(bytes) => {
-                Ok(Some(String::from_utf8(bytes)?))
-            }
+            Some(bytes) => Ok(Some(String::from_utf8(bytes)?)),
         }
     }
 
+    /// Returns decoded non-nullable bytes.
+    /// # Errors
+    /// Returns error if can not read bytes len or bytes len mismatch.
     fn read_bytes(&mut self) -> Result<Vec<u8>> {
         let length = self.read_uint()?;
         let mut buf = Vec::with_capacity(length as usize);
@@ -155,6 +180,9 @@ pub trait Reader {
         Ok(buf)
     }
 
+    /// Returns decoded nullable bytes.
+    /// # Errors
+    /// Returns error if can not read bytes len or bytes len mismatch.
     fn read_bytes_nullable(&mut self) -> Result<Option<Vec<u8>>> {
         match self.read_uint_nullable()? {
             None => Ok(None),
@@ -169,7 +197,6 @@ pub trait Reader {
     }
 }
 
-
 impl Reader for bytes::Bytes {
     fn read_u8(&mut self) -> Result<u8> {
         if self.is_empty() {
@@ -179,7 +206,6 @@ impl Reader for bytes::Bytes {
         Ok(b)
     }
 }
-
 
 /// Wrapper around `std::io::Read` that implements [`fastlib::Reader`][crate::decoder::reader::Reader].
 pub(crate) struct StreamReader<'a> {
@@ -364,14 +390,14 @@ mod tests {
             value: String,
         }
         let test_cases: Vec<TestCase> = vec![
-           TestCase {
+            TestCase {
                 input: vec![0x80],
                 value: "".to_string(),
             },
-           TestCase {
-               input: vec![0x41, 0x42, 0xc3],
-               value: "ABC".to_string(),
-           },
+            TestCase {
+                input: vec![0x41, 0x42, 0xc3],
+                value: "ABC".to_string(),
+            },
         ];
         for tc in test_cases {
             let mut buf = bytes::Bytes::from(tc.input);

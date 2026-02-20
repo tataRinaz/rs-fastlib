@@ -10,7 +10,7 @@ pub struct Decimal {
 }
 
 impl Decimal {
-    #[must_use] 
+    #[must_use]
     pub fn new(exponent: i32, mantissa: i64) -> Decimal {
         Decimal { exponent, mantissa }
     }
@@ -42,18 +42,17 @@ impl Decimal {
         }
         let integer = part1.unwrap();
 
-        let (exponent, mantissa) =
-            if let Some(fractional) = part2 {
-                let mantissa = format!("{}{}", integer, fractional).parse::<i64>()?;
-                if mantissa == 0 {
-                    return Ok(Decimal::new(0, 0));
-                }
-                let (exponent_fix, mantissa) = scale_down(mantissa);
-                let exponent = -(fractional.len() as i32) + exponent_fix;
-                (exponent, mantissa)
-            } else {
-                scale_down(integer.parse::<i64>()?)
-            };
+        let (exponent, mantissa) = if let Some(fractional) = part2 {
+            let mantissa = format!("{}{}", integer, fractional).parse::<i64>()?;
+            if mantissa == 0 {
+                return Ok(Decimal::new(0, 0));
+            }
+            let (exponent_fix, mantissa) = scale_down(mantissa);
+            let exponent = -(fractional.len() as i32) + exponent_fix;
+            (exponent, mantissa)
+        } else {
+            scale_down(integer.parse::<i64>()?)
+        };
         Ok(Decimal::new(exponent, mantissa))
     }
 
@@ -70,7 +69,7 @@ impl Decimal {
     /// If the number is negative it is preceded by a minus sign (‘-’).
     /// The integer part must not have any leading zeroes.
     #[allow(clippy::inherent_to_string_shadow_display)]
-    #[must_use] 
+    #[must_use]
     pub fn to_string(&self) -> String {
         if self.exponent >= 0 {
             (self.mantissa * 10i64.pow(self.exponent as u32)).to_string()
@@ -84,7 +83,7 @@ impl Decimal {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn to_float(&self) -> f64 {
         // self.mantissa as f64 * 10_f64.powf(self.exponent as f64)
 
@@ -128,7 +127,7 @@ impl From<Decimal> for f64 {
 impl TryFrom<f64> for Decimal {
     type Error = Error;
 
-    fn try_from(value: f64) ->Result<Self> {
+    fn try_from(value: f64) -> Result<Self> {
         Self::from_float(value)
     }
 }
@@ -179,7 +178,6 @@ impl TryFrom<rust_decimal::Decimal> for Decimal {
         Ok(Self::new(exponent, mantissa))
     }
 }
-
 
 #[cfg(test)]
 mod test {

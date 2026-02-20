@@ -1,9 +1,9 @@
 use std::cmp::min;
-use std::fmt::{Display, Formatter};
+use std::fmt::{Display, Formatter, Write};
 
-use crate::{Error, Result};
 use crate::base::decimal::Decimal;
 use crate::utils::bytes::{bytes_delta, bytes_tail, string_delta, string_tail, string_to_bytes};
+use crate::{Error, Result};
 
 /// Represents type of field instruction.
 ///
@@ -52,7 +52,7 @@ impl ValueType {
         }
     }
 
-    #[must_use] 
+    #[must_use]
     pub fn type_str(&self) -> &'static str {
         match self {
             ValueType::UInt32 => "uInt32",
@@ -63,8 +63,7 @@ impl ValueType {
             ValueType::Exponent => "exponent",
             ValueType::Mantissa => "mantissa",
             ValueType::Decimal => "decimal",
-            ValueType::ASCIIString => "string",
-            ValueType::UnicodeString => "string",
+            ValueType::ASCIIString | ValueType::UnicodeString => "string",
             ValueType::Bytes => "byteVector",
             ValueType::Sequence => "sequence",
             ValueType::Group => "group",
@@ -74,21 +73,22 @@ impl ValueType {
 
     pub fn to_default_value(&self) -> Result<Value> {
         match self {
-            ValueType::UInt32 => Ok(Value::UInt32(0)),
-            ValueType::Int32 => Ok(Value::Int32(0)),
+            ValueType::Int32 | ValueType::Exponent => Ok(Value::Int32(0)),
+            ValueType::Int64 | ValueType::Mantissa => Ok(Value::Int64(0)),
+            ValueType::UInt32 | ValueType::Length => Ok(Value::UInt32(0)),
             ValueType::UInt64 => Ok(Value::UInt64(0)),
-            ValueType::Int64 => Ok(Value::Int64(0)),
-            ValueType::Length => Ok(Value::UInt32(0)),
-            ValueType::Exponent => Ok(Value::Int32(0)),
-            ValueType::Mantissa => Ok(Value::Int64(0)),
             ValueType::Decimal => Ok(Value::Decimal(Decimal::default())),
             ValueType::ASCIIString => Ok(Value::ASCIIString(String::new())),
             ValueType::UnicodeString => Ok(Value::UnicodeString(String::new())),
             ValueType::Bytes => Ok(Value::Bytes(Vec::new())),
-            _ => Err(Error::Runtime(format!("{} cannot be converted to value", self.type_str()))),
+            _ => Err(Error::Runtime(format!(
+                "{} cannot be converted to value",
+                self.type_str()
+            ))),
         }
     }
 
+    #[allow(clippy::match_same_arms)]
     pub fn str_to_value(&self, s: &str) -> Result<Value> {
         let mut value = match self {
             ValueType::UInt32 => Value::UInt32(0),
@@ -102,14 +102,19 @@ impl ValueType {
             ValueType::ASCIIString => Value::ASCIIString(String::new()),
             ValueType::UnicodeString => Value::UnicodeString(String::new()),
             ValueType::Bytes => Value::Bytes(Vec::new()),
-            _ => return Err(Error::Runtime(format!("{} cannot be converted to value", self.type_str()))),
+            _ => {
+                return Err(Error::Runtime(format!(
+                    "{} cannot be converted to value",
+                    self.type_str()
+                )));
+            }
         };
         value.set_from_string(s)?;
         Ok(value)
     }
 
     #[allow(clippy::match_like_matches_macro)]
-    #[must_use] 
+    #[must_use]
     pub fn matches_type(&self, v: &Value) -> bool {
         match (self, v) {
             (ValueType::UInt32, Value::UInt32(_)) => true,
@@ -123,11 +128,10 @@ impl ValueType {
             (ValueType::ASCIIString, Value::ASCIIString(_)) => true,
             (ValueType::UnicodeString, Value::UnicodeString(_)) => true,
             (ValueType::Bytes, Value::Bytes(_)) => true,
-            _ => false
+            _ => false,
         }
     }
 }
-
 
 /// Represents current value of a field.
 #[derive(Debug, PartialEq, Clone)]
@@ -177,7 +181,10 @@ impl Value {
         Ok(())
     }
 
-    pub fn apply_delta(&self, delta: Value, sub: i32) -> Result<Value> {
+    /// Applies delta to the current value and returns new value.
+    /// # Errors
+    /// Returns error if types are not bytes/string or previous and current types mismatch. 
+    pub fn apply_delta(&self, delta: &Value, sub: i32) -> Result<Value> {
         fn sub2index(sub: i32, len: usize) -> Result<(bool, usize)> {
             // A negative subtraction length is used to remove values from the front of the string.
             // Negative zero is used to append values to the front of the string.
@@ -191,7 +198,9 @@ impl Value {
                 i = sub as usize;
             }
             if i > len {
-                return Err(Error::Dynamic(format!("subtraction length ({i}) is larger than string length ('{len}')")));  // [ERR D7]
+                return Err(Error::Dynamic(format!(
+                    "subtraction length ({i}) is larger than string length ('{len}')"
+                ))); // [ERR D7]
             }
             if !front {
                 i = len - i;
@@ -220,9 +229,7 @@ impl Value {
                     Ok(Value::UInt32(*v + *d as u32))
                 }
             }
-            (Value::Int32(v), Value::Int64(d)) => {
-                Ok(Value::Int32(*v + *d as i32))
-            }
+            (Value::Int32(v), Value::Int64(d)) => Ok(Value::Int32(*v + *d as i32)),
             (Value::UInt64(v), Value::Int64(d)) => {
                 if *d < 0 {
                     Ok(Value::UInt64(*v - (-*d) as u64))
@@ -230,98 +237,96 @@ impl Value {
                     Ok(Value::UInt64(*v + *d as u64))
                 }
             }
-            (Value::Int64(v), Value::Int64(d)) => {
-                Ok(Value::Int64(*v + *d))
-            }
+            (Value::Int64(v), Value::Int64(d)) => Ok(Value::Int64(*v + *d)),
             (Value::ASCIIString(v), Value::ASCIIString(d)) => {
                 let (front, i) = sub2index(sub, v.len())?;
-                let s= if front {
+                let s = if front {
                     format!("{}{}", d, &v[i..])
                 } else {
                     format!("{}{}", &v[..i], d)
                 };
                 Ok(Value::ASCIIString(s))
             }
-            (Value::Bytes(v), Value::Bytes(d)) => {
-                Ok(Value::Bytes(bytes_delta(v, d, sub)?))
-            }
+            (Value::Bytes(v), Value::Bytes(d)) => Ok(Value::Bytes(bytes_delta(v, d, sub)?)),
             (Value::UnicodeString(v), Value::Bytes(d)) => {
                 let b = bytes_delta(v.as_bytes(), d, sub)?;
                 let s = String::from_utf8(b)?; // [ERR R2]
                 Ok(Value::UnicodeString(s))
             }
-            _ => Err(Error::Runtime(format!("Cannot apply delta {delta:?} to {self:?}"))),
+            _ => Err(Error::Runtime(format!(
+                "Cannot apply delta {delta:?} to {self:?}"
+            ))),
         }
     }
 
-    pub fn apply_tail(&self, tail: Value) -> Result<Value> {
-        let len: usize = match (self, &tail) {
-            (Value::ASCIIString(v), Value::ASCIIString(t)) => {
-                min(t.len(), v.len())
+    /// Applies tail to the current value and returns new value.
+    /// # Errors
+    /// Returns error if types are not bytes/string or previous and current types mismatch. 
+    #[must_use]
+    pub fn apply_tail(&self, tail: &Value) -> Result<Value> {
+        let len: usize = match (self, tail) {
+            (Value::ASCIIString(v), Value::ASCIIString(t)) => min(t.len(), v.len()),
+            (Value::UnicodeString(v), Value::Bytes(t)) => min(t.len(), v.len()),
+            (Value::Bytes(v), Value::Bytes(t)) => min(t.len(), v.len()),
+            _ => {
+                return Err(Error::Runtime(format!(
+                    "Cannot apply tail {tail:?} to {self:?}"
+                )));
             }
-            (Value::UnicodeString(v), Value::Bytes(t)) => {
-                min(t.len(), v.len())
-            }
-            (Value::Bytes(v), Value::Bytes(t)) => {
-                min(t.len(), v.len())
-            }
-            _ => return Err(Error::Runtime(format!("Cannot apply tail {tail:?} to {self:?}"))),
         };
         self.apply_delta(tail, len as i32)
     }
 
+    /// Increments underlying integer value.
+    /// # Errors
+    /// Returns error if self type is not an integer.
     pub fn apply_increment(&self) -> Result<Value> {
         match self {
-            Value::UInt32(v) => {
-                Ok(Value::UInt32(v + 1))
-            }
-            Value::Int32(v) => {
-                Ok(Value::Int32(v + 1))
-            }
-            Value::UInt64(v) => {
-                Ok(Value::UInt64(v + 1))
-            }
-            Value::Int64(v) => {
-                Ok(Value::Int64(v + 1))
-            }
-            _ => Err(Error::Runtime(format!("Cannot apply increment to {self:?}")))
+            Value::UInt32(v) => Ok(Value::UInt32(v + 1)),
+            Value::Int32(v) => Ok(Value::Int32(v + 1)),
+            Value::UInt64(v) => Ok(Value::UInt64(v + 1)),
+            Value::Int64(v) => Ok(Value::Int64(v + 1)),
+            _ => Err(Error::Runtime(format!(
+                "Cannot apply increment to {self:?}"
+            ))),
         }
     }
 
-    pub fn find_delta(&self, prev: &Value) -> Result<(Value, i32)> {
+    /// Searches difference between current and previous value.
+    #[must_use]
+    pub fn find_delta(&self, prev: &Value) -> (Value, i32) {
         match (self, prev) {
-            (Value::Int32(v), Value::Int32(p)) => {
-                Ok((Value::Int64(i64::from(v - p)), 0))
-            }
-            (Value::Int64(v), Value::Int64(p)) => {
-                Ok((Value::Int64(v - p), 0))
-            }
+            (Value::Int32(v), Value::Int32(p)) => (Value::Int64(i64::from(v - p)), 0),
+            (Value::Int64(v), Value::Int64(p)) => (Value::Int64(v - p), 0),
             (Value::UInt32(v), Value::UInt32(p)) => {
-                Ok((Value::Int64(i64::from(*v) - i64::from(*p)), 0))
+                (Value::Int64(i64::from(*v) - i64::from(*p)), 0)
             }
             (Value::UInt64(v), Value::UInt64(p)) => {
                 if *v < *p {
-                    Ok((Value::Int64(-((*p - *v) as i64)), 0))
+                    (Value::Int64(-((*p - *v) as i64)), 0)
                 } else {
-                    Ok((Value::Int64((*v - *p) as i64), 0))
+                    (Value::Int64((*v - *p) as i64), 0)
                 }
             }
             (Value::ASCIIString(v), Value::ASCIIString(p)) => {
-                let (delta, sub) = string_delta(p, v)?;
-                Ok((Value::ASCIIString(delta.to_string()), sub))
+                let (delta, sub) = string_delta(p, v);
+                (Value::ASCIIString(delta.to_string()), sub)
             }
             (Value::UnicodeString(v), Value::UnicodeString(p)) => {
-                let (delta, sub) = bytes_delta(p.as_bytes(), v.as_bytes())?;
-                Ok((Value::Bytes(delta.to_vec()), sub))
+                let (delta, sub) = bytes_delta(p.as_bytes(), v.as_bytes());
+                (Value::Bytes(delta.to_vec()), sub)
             }
             (Value::Bytes(v), Value::Bytes(p)) => {
-                let (delta, sub) = bytes_delta(p, v)?;
-                Ok((Value::Bytes(delta.to_vec()), sub))
+                let (delta, sub) = bytes_delta(p, v);
+                (Value::Bytes(delta.to_vec()), sub)
             }
-            _ => unimplemented!()
+            _ => unimplemented!(),
         }
     }
 
+    /// Searches tail difference between current value and prev string or byte-slices.
+    /// # Errors
+    /// Returns error if current len is less than previous.
     pub fn find_tail(&self, prev: &Value) -> Result<Value> {
         match (self, prev) {
             (Value::ASCIIString(v), Value::ASCIIString(p)) => {
@@ -336,7 +341,7 @@ impl Value {
                 let tail = bytes_tail(p, v)?;
                 Ok(Value::Bytes(tail.to_vec()))
             }
-            _ => unimplemented!()
+            _ => unimplemented!(),
         }
     }
 }
@@ -354,7 +359,7 @@ impl Display for Value {
             Value::Bytes(b) => {
                 let mut s = String::with_capacity(2 * b.len());
                 for v in b {
-                    s += &format!("{v:02x}");
+                    let _ = write!(&mut s, "{v:02x}");
                 }
                 f.write_fmt(format_args!("{s}"))
             }

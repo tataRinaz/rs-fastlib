@@ -2,10 +2,10 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::{Error, Result};
 use crate::base::instruction::Instruction;
 use crate::base::types::{Dictionary, Operator, Presence, Template, TypeRef};
 use crate::base::value::ValueType;
+use crate::{Error, Result};
 
 /// Stores template definitions and global processing context.
 pub struct Definitions {
@@ -101,9 +101,7 @@ impl Definitions {
             ValueType::Group | ValueType::TemplateReference | ValueType::Decimal => {
                 &instr.instructions
             }
-            ValueType::Sequence => {
-                &instr.instructions[1..]
-            }
+            ValueType::Sequence => &instr.instructions[1..],
             _ => {
                 return Ok(());
             }
@@ -121,15 +119,13 @@ impl Definitions {
         match instr.value_type {
             ValueType::Group => {
                 // If a ::Group field is optional, it will occupy a single bit in the presence map.
-                return Ok(instr.is_optional())
+                return Ok(instr.is_optional());
             }
             ValueType::Sequence => {
                 // For ::Sequence its length field show if the sequence has a bit in the presence map.
-                return self.has_presence_map_bit(
-                    instr.instructions
-                        .first()
-                        .ok_or_else(|| Error::Static(format!("sequence '{}' has no length field", instr.name)))?
-                );
+                return self.has_presence_map_bit(instr.instructions.first().ok_or_else(|| {
+                    Error::Static(format!("sequence '{}' has no length field", instr.name))
+                })?);
             }
             ValueType::TemplateReference => {
                 if instr.name.is_empty() {
@@ -137,16 +133,16 @@ impl Definitions {
                     return Ok(false);
                 } else {
                     // Static template ref checks corresponding template it is needs any presence bit.
-                    let template = match self.templates_by_name.get(&instr.name) {
-                        None => return Err(Error::Static(format!("template '{}' not found", instr.name))),
-                        Some(t) => t,
-                    };
+                    let template = self.templates_by_name.get(&instr.name).ok_or_else(|| {
+                        Error::Static(format!("template '{}' not found", instr.name))
+                    })?;
                     return match template.require_pmap.get() {
-                        None => Err(Error::Static(
-                            format!("template '{}' not initialized yet; consider reordering templates", instr.name)
-                        )),
+                        None => Err(Error::Static(format!(
+                            "template '{}' not initialized yet; consider reordering templates",
+                            instr.name
+                        ))),
                         Some(b) => Ok(b),
-                    }
+                    };
                 }
             }
             ValueType::Decimal => {
@@ -161,9 +157,8 @@ impl Definitions {
         match instr.operator {
             // If a field (is mandatory and) has no field operator, it will not occupy any bit in the presence map
             // and its value must always appear in the stream.
-            Operator::None => Ok(false),
             // Delta is always present in the stream, so doesn't need a presence bit.
-            Operator::Delta => Ok(false),
+            Operator::None | Operator::Delta => Ok(false),
             // Always require a presence bit.
             Operator::Default | Operator::Copy | Operator::Increment | Operator::Tail => Ok(true),
             // An optional field with the constant operator will occupy a single bit.
