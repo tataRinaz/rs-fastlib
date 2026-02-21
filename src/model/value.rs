@@ -791,7 +791,8 @@ impl SerializeMap for ValueDataMapSerializer {
         K: ?Sized + Serialize,
         V: ?Sized + Serialize,
     {
-        let ValueData::Value(Some(Value::ASCIIString(s) | Value::UnicodeString(s)))  = key.serialize(ValueDataSerializer)?
+        let ValueData::Value(Some(Value::ASCIIString(s) | Value::UnicodeString(s))) =
+            key.serialize(ValueDataSerializer)?
         else {
             return Err(Error::Runtime(
                 "serialize_entry: key must be a string".to_string(),

@@ -190,7 +190,7 @@ impl Value {
 
     /// Applies delta to the current value and returns new value.
     /// # Errors
-    /// Returns error if types are not bytes/string or previous and current types mismatch. 
+    /// Returns error if types are not bytes/string or previous and current types mismatch.
     pub fn apply_delta(&self, delta: &Value, sub: i32) -> Result<Value> {
         fn sub2index(sub: i32, len: usize) -> Result<(bool, usize)> {
             // A negative subtraction length is used to remove values from the front of the string.

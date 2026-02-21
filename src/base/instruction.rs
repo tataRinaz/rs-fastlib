@@ -158,28 +158,25 @@ impl Instruction {
                     let mut instr = Instruction::from_node(c)?;
                     if i == 0 {
                         if let ValueType::Length = instr.value_type {
-
-                                if instr.name.is_empty() {
-                                    // The name is generated and is unique to the name of the sequence field.
-                                    // The name is guaranteed to never collide with a field name explicitly specified
-                                    // in a template.
-                                    instr.name = format!("{}:length", instruction.name);
-                                }
-                                // An optional sequence means that the length field is optional.
-                                instr.presence = instruction.presence;
-                        }
-                        else {
-
+                            if instr.name.is_empty() {
+                                // The name is generated and is unique to the name of the sequence field.
+                                // The name is guaranteed to never collide with a field name explicitly specified
+                                // in a template.
+                                instr.name = format!("{}:length", instruction.name);
+                            }
+                            // An optional sequence means that the length field is optional.
+                            instr.presence = instruction.presence;
+                        } else {
                             // If no <length> element is specified, the length field has an implicit name and no field operator.
-                            
-                                let mut length = Instruction::new(
-                                    0,
-                                    &format!("{}:length", instruction.name),
-                                    ValueType::Length,
-                                );
-                                // An optional sequence means that the length field is optional.
-                                length.presence = instruction.presence;
-                                instruction.add_instruction(length);
+
+                            let mut length = Instruction::new(
+                                0,
+                                &format!("{}:length", instruction.name),
+                                ValueType::Length,
+                            );
+                            // An optional sequence means that the length field is optional.
+                            length.presence = instruction.presence;
+                            instruction.add_instruction(length);
                         }
                     }
                     instruction.add_instruction(instr);
@@ -268,7 +265,6 @@ impl Instruction {
 
             _ => {
                 if let Some(operator) = node.children().find(Node::is_element) {
-
                     instruction.operator = Operator::new_from_tag(operator.tag_name().name())?;
                     if let Some(s) = operator.attribute("value") {
                         instruction.set_initial_value(s)?; // [ERR S3]
