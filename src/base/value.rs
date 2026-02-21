@@ -27,6 +27,9 @@ pub enum ValueType {
 }
 
 impl ValueType {
+    /// Creates new value type from tag.
+    /// # Errors
+    /// Returns error if tag is unknown.
     pub fn new_from_tag(tag: &str, unicode: bool) -> Result<Self> {
         match tag {
             "uInt32" => Ok(Self::UInt32),
@@ -71,6 +74,9 @@ impl ValueType {
         }
     }
 
+    /// Returns default value of the self type.
+    /// # Errors
+    /// Returns error if type does not have default type.
     pub fn to_default_value(&self) -> Result<Value> {
         match self {
             ValueType::Int32 | ValueType::Exponent => Ok(Value::Int32(0)),
@@ -88,16 +94,15 @@ impl ValueType {
         }
     }
 
-    #[allow(clippy::match_same_arms)]
+    /// Converts string to the self type.
+    /// # Errors
+    /// Returns error if type is not convertible from string.
     pub fn str_to_value(&self, s: &str) -> Result<Value> {
         let mut value = match self {
-            ValueType::UInt32 => Value::UInt32(0),
-            ValueType::Int32 => Value::Int32(0),
+            ValueType::Int32 | ValueType::Exponent => Value::Int32(0),
+            ValueType::Int64 | ValueType::Mantissa => Value::Int64(0),
+            ValueType::UInt32 | ValueType::Length => Value::UInt32(0),
             ValueType::UInt64 => Value::UInt64(0),
-            ValueType::Int64 => Value::Int64(0),
-            ValueType::Length => Value::UInt32(0),
-            ValueType::Exponent => Value::Int32(0),
-            ValueType::Mantissa => Value::Int64(0),
             ValueType::Decimal => Value::Decimal(Decimal::default()),
             ValueType::ASCIIString => Value::ASCIIString(String::new()),
             ValueType::UnicodeString => Value::UnicodeString(String::new()),
@@ -147,7 +152,9 @@ pub enum Value {
 }
 
 impl Value {
-    // It is a dynamic error [ERR D11] if a string does not match the syntax.
+    /// It is a dynamic error [ERR D11] if a string does not match the syntax.
+    /// # Errors
+    /// Returns error if string parse fails.
     pub fn set_from_string(&mut self, s: &str) -> Result<()> {
         match self {
             Value::UInt32(_) => {
@@ -261,8 +268,7 @@ impl Value {
 
     /// Applies tail to the current value and returns new value.
     /// # Errors
-    /// Returns error if types are not bytes/string or previous and current types mismatch. 
-    #[must_use]
+    /// Returns error if types are not bytes/string or previous and current types mismatch.
     pub fn apply_tail(&self, tail: &Value) -> Result<Value> {
         let len: usize = match (self, tail) {
             (Value::ASCIIString(v), Value::ASCIIString(t)) => min(t.len(), v.len()),

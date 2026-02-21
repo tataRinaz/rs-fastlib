@@ -131,19 +131,18 @@ impl Definitions {
                 if instr.name.is_empty() {
                     // Dynamic template ref doesn't need a presence map bit.
                     return Ok(false);
-                } else {
-                    // Static template ref checks corresponding template it is needs any presence bit.
-                    let template = self.templates_by_name.get(&instr.name).ok_or_else(|| {
-                        Error::Static(format!("template '{}' not found", instr.name))
-                    })?;
-                    return match template.require_pmap.get() {
-                        None => Err(Error::Static(format!(
-                            "template '{}' not initialized yet; consider reordering templates",
-                            instr.name
-                        ))),
-                        Some(b) => Ok(b),
-                    };
                 }
+                // Static template ref checks corresponding template it is needs any presence bit.
+                let template = self
+                    .templates_by_name
+                    .get(&instr.name)
+                    .ok_or_else(|| Error::Static(format!("template '{}' not found", instr.name)))?;
+                return template.require_pmap.get().ok_or_else(|| {
+                    Error::Static(format!(
+                        "template '{}' not initialized yet; consider reordering templates",
+                        instr.name
+                    ))
+                });
             }
             ValueType::Decimal => {
                 if instr.has_pmap.get() {
